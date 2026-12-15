@@ -197,7 +197,8 @@ async def get_ai_summary(satellite: SatelliteModel, deterministic_summary: str) 
     Falls back to deterministic summary if key is missing or call fails.
     """
     from config import settings
-    if not settings.gemini_api_key:
+    api_key = settings.gemini_api_key.strip()
+    if not api_key:
         return deterministic_summary
 
     el = satellite.orbital_elements
@@ -218,16 +219,23 @@ Velocity: {f"{der.velocity_km_s:.2f} km/s" if der and der.velocity_km_s else 'Un
 
 Write only the summary. No headers. 2-3 sentences max."""
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}"
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    models = list(dict.fromkeys([settings.gemini_model, "gemini-3.1-flash-lite"]))
 
     try:
         import httpx
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for model in models:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+                resp = await client.post(url, json=payload)
+                if resp.status_code in (429, 503):
+                    logger.warning(f"[ExplanationService] {model} HTTP {resp.status_code}, trying fallback model")
+                    continue
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                logger.warning(f"[ExplanationService] Gemini API HTTP {resp.status_code}: {resp.text[:300]}")
+                break
     except Exception as e:
         logger.warning(f"[ExplanationService] Gemini REST call failed: {e}")
 

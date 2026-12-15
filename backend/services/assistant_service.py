@@ -213,15 +213,23 @@ You MUST respond strictly with valid JSON conforming to this schema (no markdown
 }}
 """
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={settings.gemini_api_key}"
+    api_key = settings.gemini_api_key.strip()
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"}
     }
+    models = list(dict.fromkeys([settings.gemini_model, "gemini-3.1-flash-lite"]))
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.post(url, json=payload)
-        if resp.status_code == 200:
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            resp = await client.post(url, json=payload)
+            if resp.status_code in (429, 503):
+                logger.warning(f"[AskOrbitly] {model} HTTP {resp.status_code}, trying fallback model")
+                continue
+            if resp.status_code != 200:
+                logger.warning(f"[AskOrbitly] Gemini API HTTP {resp.status_code}: {resp.text[:300]}")
+                return None
             data = resp.json()
             raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
             # Clean markdown code block if present

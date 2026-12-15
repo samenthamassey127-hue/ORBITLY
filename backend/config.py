@@ -2,13 +2,18 @@
 ORBITLY Backend Configuration
 All settings loaded from environment variables with sane defaults.
 """
+from pathlib import Path
 from pydantic_settings import BaseSettings
 from typing import List
+
+_BACKEND_DIR = Path(__file__).resolve().parent
+_ROOT_DIR = _BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
     # API Keys
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     # External APIs
     celestrak_base: str = "https://celestrak.org"
@@ -34,7 +39,10 @@ class Settings(BaseSettings):
     # Rate limiting
     rate_limit_per_minute: int = 60
 
-    model_config = {"env_file": ".env", "extra": "ignore"}
+    model_config = {
+        "env_file": (str(_ROOT_DIR / ".env"), str(_BACKEND_DIR / ".env")),
+        "extra": "ignore",
+    }
 
 
 settings = Settings()

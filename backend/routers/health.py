@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter
 
+from config import settings
 from services import cache_service
 from services.satellite_service import get_catalog_stats
 
@@ -22,6 +23,8 @@ async def health_check():
     return {
         "status": "ok",
         "timestamp": datetime.now(timezone.utc).isoformat(),
+        "ai_configured": bool(settings.gemini_api_key.strip()),
+        "ai_model": settings.gemini_model,
         "cache": cache,
         "catalog": stats,
         "version": "1.0.0-prototype",
